@@ -355,15 +355,29 @@
       </g>
       <!-- garland over entrance -->
       <path d="M480 200 Q492 212 503 200 Q514 212 525 200 Q536 212 547 200 Q558 212 570 200" stroke="#1E7A45" stroke-width="5" fill="none"/>
-      <!-- flagpoles -->
-      <path d="M418 300 V118 M440 300 V128" stroke="#C9D1DE" stroke-width="2.4"/>
-      <circle cx="418" cy="117" r="2.4" fill="#E8D9A0"/><circle cx="440" cy="127" r="2.4" fill="#E8D9A0"/>
+      <!-- flagpoles: United States, Ohio, CCCTC -->
+      <path d="M392 300 V104 M422 300 V114 M452 300 V124" stroke="#C9D1DE" stroke-width="2.6"/>
+      <circle cx="392" cy="103" r="2.6" fill="#E8D9A0"/><circle cx="422" cy="113" r="2.6" fill="#E8D9A0"/><circle cx="452" cy="123" r="2.6" fill="#E8D9A0"/>
       <g class="flag">
-        <rect x="419" y="120" width="30" height="18" fill="#F2F2F2"/>
-        <path d="M419 121.5h30M419 124.5h30M419 127.5h30M419 130.5h30M419 133.5h30M419 136.5h30" stroke="#C8323C" stroke-width="1.5"/>
-        <rect x="419" y="120" width="13" height="9.5" fill="#2A3F86"/>
+        <rect x="393" y="106" width="28" height="18" fill="#F2F2F2"/>
+        <path d="M393 107.4h28M393 110.2h28M393 113h28M393 115.8h28M393 118.6h28M393 121.4h28M393 124.2h28" stroke="#C8323C" stroke-width="1.4"/>
+        <rect x="393" y="106" width="12" height="9.8" fill="#2A3F86"/>
+        <g fill="#fff"><circle cx="396" cy="108.6" r=".7"/><circle cx="399.5" cy="108.6" r=".7"/><circle cx="403" cy="108.6" r=".7"/><circle cx="397.7" cy="111" r=".7"/><circle cx="401.2" cy="111" r=".7"/><circle cx="396" cy="113.4" r=".7"/><circle cx="399.5" cy="113.4" r=".7"/><circle cx="403" cy="113.4" r=".7"/></g>
       </g>
-      <g class="flag" style="animation-delay:-1s"><rect x="441" y="130" width="26" height="16" fill="#25408C"/><rect x="441" y="130" width="26" height="3" fill="#fff"/></g>
+      <g class="flag" style="animation-delay:-.9s">
+        <clipPath id="ohioC"><path d="M423 116 H451 L443 125 L451 134 H423 Z"/></clipPath>
+        <g clip-path="url(#ohioC)">
+          <rect x="423" y="116" width="28" height="18" fill="#C8323C"/>
+          <rect x="423" y="119.6" width="28" height="3.6" fill="#F2F2F2"/><rect x="423" y="126.8" width="28" height="3.6" fill="#F2F2F2"/>
+          <path d="M423 116 L438 125 L423 134 Z" fill="#2A3F86"/>
+          <circle cx="428.5" cy="125" r="3" fill="#F2F2F2"/><circle cx="428.5" cy="125" r="1.7" fill="#C8323C"/>
+        </g>
+      </g>
+      <g class="flag" style="animation-delay:-1.7s">
+        <rect x="453" y="126" width="30" height="18" fill="#F2F4F8"/>
+        <rect x="453" y="126" width="30" height="2.4" fill="#25408C"/><rect x="453" y="141.6" width="30" height="2.4" fill="#25408C"/>
+        <text x="468" y="138.6" text-anchor="middle" font-family="Outfit, Arial, sans-serif" font-weight="700" font-size="8.6" fill="#25408C">CCCTC</text>
+      </g>
       <!-- lamp post -->
       <path d="M582 300 V244" stroke="#2A3346" stroke-width="3"/>
       <rect x="576" y="236" width="12" height="10" rx="2" fill="#FFE2A0" filter="url(#glow)"/>
