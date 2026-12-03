@@ -436,7 +436,7 @@ const OUTFIT_PICTURES = {
     { title:"Ugly Sweater Design Contest", icon:"sweater", start:D(12,2), end:D(12,11,23), mon:"Dec", day:"2", range:"to Dec 11",
       text:"Design the ugliest, most creative sweater you can. Turn it in to Miss Rabovsky by Dec 11. Every design goes up in the halls, and the winner gets a gift card at CTSO on Dec 18." },
     { title:"Candy Cane Grams", icon:"cane", start:D(12,7), end:D(12,11,23), mon:"Dec", day:"7", range:"to Dec 11",
-      text:"Send a candy cane and a message to a friend or staff member. Just 50 cents at Level 1 and Level 2 lunches. Grams get delivered Monday, Dec 14 during labs." },
+      text:"Send a candy cane and a message to a friend or staff member. They're FREE at Level 1 and Level 2 lunches! Grams get delivered Monday, Dec 14 during labs." },
     { title:"Hot Chocolate Bar", icon:"cocoa", start:D(12,11), end:D(12,11,23), mon:"Fri", day:"11", range:"Dec 11",
       text:"Self-serve hot chocolate with all the toppings at both Level 1 and Level 2 lunches." }
   ];
@@ -479,7 +479,7 @@ const OUTFIT_PICTURES = {
         const left = daysUntil(now,e.end);
         if(sameDay(e.start,e.end)) tag="Happening today";
         else if(left<=0){ tag="Last day!"; cls="last"; }
-        else tag=(e.title.startsWith("Ugly")?"Open now, ":"On sale now, ")+left+" day"+(left>1?"s":"")+" left";
+        else tag="Open now, "+left+" day"+(left>1?"s":"")+" left";
       } else if(done) tag="Wrapped up";
       else { const n=daysUntil(now,e.start); tag = n===1 ? "Starts tomorrow" : "Starts in "+n+" days"; }
       return '<article class="ev'+(live?" live":"")+(done?" done":"")+'"><div class="when"><div class="m">'+e.mon+'</div><div class="d">'+e.day+'</div><div class="r">'+e.range+'</div></div>'+
