@@ -176,6 +176,8 @@
   .sheet .close:focus-visible,.day:focus-visible{outline:4px solid var(--gold);outline-offset:4px}
   .art .tw{animation:twinkle 1.6s ease-in-out infinite}
 
+  .shake{animation:shake .5s ease-out}
+  @keyframes shake{0%{translate:0}20%{translate:-7px 0}40%{translate:6px 0}60%{translate:-4px 0}80%{translate:2px 0}100%{translate:0}}
   @media (prefers-reduced-motion:reduce){.aurora,.now .dot,.bulb,.village .tw,.village .win,.flag{animation:none}.smoke{display:none}}
 </style>
 </head>
@@ -671,91 +673,118 @@ const OUTFIT_PICTURES = {
   // smoke puffs: stagger each chimney
   document.querySelectorAll(".smoke").forEach((c,ci)=>c.querySelectorAll("i").forEach((p,i)=>p.style.animationDelay=(-(i*1.6+ci*.7))+"s"));
 
-  // ---------- snow, snow piles, sleigh sparkles ----------
+  // ---------- snow, snow drifts, sleigh sparkles ----------
+  // Modeled on how real snow behaves on a ledge:
+  //  - it settles on the tops of cards and follows their rounded corners
+  //  - it slumps to a natural slope, so drifts thin out toward the edges
+  //  - it stays put until something disturbs it, and melts very slowly
+  //  - a tap gives the card a little shake: the drift slides off and lands below,
+  //    on the next card or on the ground, where lumps burst into powder
+  //  - dragging a finger through a drift parts it and sprays snow
   const cv=document.getElementById("snow"), cx=cv.getContext("2d");
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const DPR=2; cv.width=1080*DPR; cv.height=1920*DPR; cv.style.width="1080px"; cv.style.height="1920px"; cx.scale(DPR,DPR);
-  const flakes=[], sparks=[], clumps=[];
+  const flakes=[], sparks=[], lumps=[], powder=[];
+  const GROUND=1858;
   const flake=(x,y,burst)=>{ const z=Math.random();
     return {x:x==null?Math.random()*1080:x, y:y==null?Math.random()*1920:y, r:1.2+z*4.2, z,
       vy:burst?(-2-Math.random()*4):(.35+z*1.3), vx:burst?(Math.random()-.5)*8:0, ph:Math.random()*6.28, burst:!!burst, life:burst?140:Infinity}; };
   for(let i=0;i<(reduce?60:240);i++) flakes.push(flake());
 
-  // Ledges: the tops of cards and banners where snow can settle.
-  // Each ledge is a row of 4px columns holding a snow depth.
-  const STEP=4, MAXD=24;
+  const STEP=4, MAXD=22, REPOSE=1.9;   // REPOSE: steepest rise allowed per 4px column
   let ledges=[];
   function stageRect(el){
     const sr=stageEl.getBoundingClientRect(), s=sr.width/1080, r=el.getBoundingClientRect();
-    return {x:(r.left-sr.left)/s, y:(r.top-sr.top)/s, w:r.width/s, h:r.height/s, s};
+    return {x:(r.left-sr.left)/s, y:(r.top-sr.top)/s, w:r.width/s, h:r.height/s};
   }
   function buildLedges(){
     const els=[...document.querySelectorAll(".now, .ev:not(.done), .day, .ribbon, .note, .wordmark")];
-    const old=ledges;
-    ledges=[];
+    const old=ledges; ledges=[];
     els.forEach(el=>{
+      if(getComputedStyle(el).display==="none") return;
       const r=stageRect(el);
-      if(r.w<20||r.h<20||getComputedStyle(el).display==="none") return;
-      const cs=getComputedStyle(el);
-      let rad=parseFloat(cs.borderTopLeftRadius)||0; rad=Math.min(rad, r.w/2, r.h/2);
+      if(r.w<20||r.h<20) return;
+      let rad=parseFloat(getComputedStyle(el).borderTopLeftRadius)||0; rad=Math.min(rad, r.w/2, r.h/2);
       if(el.classList.contains("wordmark")) rad=8;
       const n=Math.max(2,Math.floor(r.w/STEP));
       const prev=old.find(o=>Math.abs(o.x0-r.x)<2 && Math.abs(o.top-r.y)<2 && o.n===n);
-      const keep=!!prev;
-      const L={el,x0:r.x,x1:r.x+r.w,top:r.y,r:rad,n,d:keep?prev.d:new Float32Array(n),shake:keep?prev.shake:0,age:0,
-        surf:new Float32Array(n),cap:new Float32Array(n)};
+      const L={el,x0:r.x,x1:r.x+r.w,top:r.y,n,d:prev?prev.d:new Float32Array(n),surf:new Float32Array(n),tmp:new Float32Array(n),carry:0,
+               slide:prev?prev.slide:0,v:prev?prev.v:0,off:prev?prev.off:0};
       for(let i=0;i<n;i++){
         const x=L.x0+i*STEP+STEP/2, dx=Math.min(x-L.x0, L.x1-x);
-        let y=L.top, slope=0;
-        if(dx<rad){ const u=rad-dx; y=L.top+rad-Math.sqrt(Math.max(0,rad*rad-u*u)); slope=u/Math.max(1,Math.sqrt(Math.max(1,rad*rad-u*u))); }
-        L.surf[i]=y; L.cap[i]=MAXD*Math.max(0,1-slope*0.9)*(el.classList.contains("day")?.7:1);
+        let y=L.top;
+        if(dx<rad){ const u=rad-dx; y=L.top+rad-Math.sqrt(Math.max(0,rad*rad-u*u)); }
+        L.surf[i]=y;
       }
       ledges.push(L);
     });
   }
-  const depthAt=(L,i)=>L.surf[i]-L.d[i];
+  const topAt=(L,i)=>L.surf[i]-L.d[i];
   function deposit(L,i,amt){
     for(let k=-3;k<=3;k++){ const j=i+k; if(j<0||j>=L.n) continue;
-      L.d[j]=Math.min(MAXD, L.d[j]+amt*Math.exp(-k*k/4)); }
+      L.d[j]+=amt*Math.exp(-k*k/4)*Math.max(0,1-L.d[j]/MAXD); }
   }
-  // Snow settles like real snow: it flows off steep spots, creeps to the edges,
-  // and chunks topple over the side once they hang too far.
-  function settle(L){
-    const thr=L.shake>0?0.4:2.2;           // steepest step allowed between columns (px per 4px)
+  // let the drift slump to its natural slope; a little fine powder sifts off the very ends
+  function slump(L){
     for(let pass=0;pass<2;pass++){
       for(let i=0;i<L.n-1;i++){
-        const a=L.surf[i]-L.d[i], b=L.surf[i+1]-L.d[i+1];   // top-of-snow y (smaller = higher)
-        const diff=b-a;                                       // >0 means column i is higher
-        if(diff>thr && L.d[i]>0){ const m=Math.min(L.d[i],(diff-thr)*.25); L.d[i]-=m; L.d[i+1]+=m; }
-        else if(-diff>thr && L.d[i+1]>0){ const m=Math.min(L.d[i+1],(-diff-thr)*.25); L.d[i+1]-=m; L.d[i]+=m; }
+        const diff=topAt(L,i+1)-topAt(L,i);       // >0: column i stands higher
+        if(diff>REPOSE && L.d[i]>0){ const m=Math.min(L.d[i],(diff-REPOSE)*.3); L.d[i]-=m; L.d[i+1]+=m; }
+        else if(-diff>REPOSE && L.d[i+1]>0){ const m=Math.min(L.d[i+1],(-diff-REPOSE)*.3); L.d[i+1]-=m; L.d[i]+=m; }
       }
     }
-    // toppling at each edge
-    for(const side of [0,L.n-1]){
-      const lim=L.shake>0?1.5:5+Math.random()*4;
-      if(L.d[side]>lim){
-        const dir=side===0?-1:1, x=side===0?L.x0:L.x1;
-        let chunk=0;
-        for(let k=0;k<3;k++){ const j=side===0?k:L.n-1-k; const t=L.d[j]*(k===0?.85:.5); L.d[j]-=t; chunk+=t; }
-        const n=Math.max(2,Math.round(chunk/2.2));
-        for(let k=0;k<n;k++) clumps.push({x:x+dir*(1+Math.random()*5), y:L.surf[side]-Math.random()*6-2,
-          vx:dir*(.15+Math.random()*.45), vy:Math.random()*.3, r:1.8+Math.random()*3});
+    // soften the surface into rounded mounds (mass stays the same)
+    for(let i=1;i<L.n-1;i++) L.tmp[i]=L.d[i]+.12*(L.d[i-1]+L.d[i+1]-2*L.d[i]);
+    for(let i=1;i<L.n-1;i++) L.d[i]=Math.max(0,L.tmp[i]);
+    // the very ends stay thin, like snow rounding over a ledge
+    for(const e of [0,L.n-1]) if(L.d[e]>REPOSE) L.d[e]=REPOSE;
+    for(let i=0;i<L.n;i++) if(L.d[i]>0) L.d[i]=Math.max(0,L.d[i]-.0009);   // slow melt
+  }
+  // tap: the whole drift slides off, away from the finger
+  function shake(L,x){
+    let sum=0; for(let i=0;i<L.n;i++) sum+=L.d[i];
+    L.el.classList.remove("shake"); void L.el.offsetWidth; L.el.classList.add("shake");
+    if(sum<L.n*.4||L.slide) return;
+    L.slide = x < (L.x0+L.x1)/2 ? 1 : -1; L.v=.25; L.off=0;
+  }
+  function stepSlide(L){
+    L.v=Math.min(4,L.v*1.07+.03); L.off+=L.v;
+    while(L.off>=1){
+      L.off-=1;
+      const e=L.slide<0?0:L.n-1, d=L.d[e];
+      L.carry+=d;
+      const x=L.slide<0?L.x0:L.x1;
+      if(d>.8 && Math.random()<.6) powder.push({x:x+L.slide*2, y:topAt(L,e), vx:L.slide*(.4+Math.random()*.8), vy:-.3-Math.random()*.6, r:.8+Math.random()*1.3, life:45, g:.08});
+      if(L.carry>50+Math.random()*80){
+        const size=Math.sqrt(L.carry);
+        lumps.push({x:x+L.slide*4, y:topAt(L,e)+2, vx:L.slide*(.6+L.v*.3)+(Math.random()-.5)*.6, vy:-.2+Math.random()*.4,
+                    r:Math.min(12,2+size*.8), from:L, sx:.8+Math.random()*.5, rot:Math.random()*3});
+        L.carry=0;
       }
+      if(L.slide<0){ L.d.copyWithin(0,1); L.d[L.n-1]=0; } else { L.d.copyWithin(1,0,L.n-1); L.d[0]=0; }
     }
-    if(L.shake>0) L.shake--;
+    let sum=0; for(let i=0;i<L.n;i++) sum+=L.d[i];
+    if(sum<.5){ L.d.fill(0); L.slide=0; L.carry=0; }
+  }
+  function burst(x,y,n){
+    for(let k=0;k<n;k++) powder.push({x, y, vx:(Math.random()-.5)*2.4, vy:-.6-Math.random()*1.8, r:.8+Math.random()*1.6, life:40+Math.random()*30, g:.09});
   }
   function drawLedge(L){
-    let any=false; for(let i=0;i<L.n;i++) if(L.d[i]>0.4){any=true;break;}
+    let any=false; for(let i=0;i<L.n;i++) if(L.d[i]>.35){any=true;break;}
     if(!any) return;
+    const shift=L.slide?L.slide*L.off*STEP:0;
     cx.beginPath();
     cx.moveTo(L.x0,L.surf[0]);
-    for(let i=0;i<L.n;i++){ const x=L.x0+i*STEP+STEP/2; cx.lineTo(x, L.surf[i]-L.d[i]); }
+    for(let i=0;i<L.n;i++){
+      const x=Math.min(L.x1,Math.max(L.x0,L.x0+i*STEP+STEP/2+shift));
+      cx.lineTo(x, L.surf[i]-L.d[i]);
+    }
     cx.lineTo(L.x1,L.surf[L.n-1]);
     for(let i=L.n-1;i>=0;i--) cx.lineTo(L.x0+i*STEP+STEP/2, L.surf[i]+1.5);
     cx.closePath();
     cx.globalAlpha=1;
     cx.shadowColor="rgba(10,20,60,.35)"; cx.shadowBlur=6; cx.shadowOffsetY=2;
-    const g=cx.createLinearGradient(0,L.top-MAXD,0,L.top+6); g.addColorStop(0,"#FFFFFF"); g.addColorStop(1,"#D9E6F8");
+    const g=cx.createLinearGradient(0,L.top-MAXD,0,L.top+4); g.addColorStop(0,"#FFFFFF"); g.addColorStop(1,"#D6E4F7");
     cx.fillStyle=g; cx.fill();
     cx.shadowColor="transparent"; cx.shadowBlur=0; cx.shadowOffsetY=0;
   }
@@ -765,7 +794,7 @@ const OUTFIT_PICTURES = {
     setTimeout(rebuild,300);
     if(document.fonts) document.fonts.ready.then(rebuild);
     addEventListener("resize",()=>setTimeout(rebuild,50));
-    new MutationObserver(()=>setTimeout(rebuild,30)).observe(document.getElementById("stage"),{childList:true,subtree:true,attributes:true,attributeFilter:["class"]});
+    new MutationObserver(()=>setTimeout(rebuild,30)).observe(stageEl,{childList:true,subtree:true});
   }
 
   // sleigh: first pass a few seconds after load, then every 5 minutes. Tap the moon to send it early.
@@ -775,41 +804,53 @@ const OUTFIT_PICTURES = {
   if(!reduce){ setTimeout(fly, 8000); setInterval(fly, 300000); }
   document.getElementById("moon").addEventListener("pointerdown",e=>{e.stopPropagation();fly();});
 
+  function ledgeUnder(x,py,y,skip){
+    for(const L of ledges){
+      if(L===skip||x<L.x0||x>=L.x1) continue;
+      const j=Math.min(L.n-1,Math.floor((x-L.x0)/STEP)), s=topAt(L,j);
+      if(py<s && y>=s) return [L,j];
+    }
+    return null;
+  }
+
   function tick(now){
     cx.clearRect(0,0,1080,1920);
-    // piles first, so falling flakes draw over them
-    for(const L of ledges){
-      settle(L);
-      if((++L.age)%6===0){ for(let i=1;i<L.n-1;i++){ const m=(L.d[i-1]+L.d[i+1])/2; L.d[i]=L.d[i]*.85+m*.15; } }
-      drawLedge(L);
-    }
+    for(const L of ledges){ if(L.slide) stepSlide(L); else slump(L); drawLedge(L); }
+
     for(let i=flakes.length-1;i>=0;i--){
       const f=flakes[i], py=f.y;
       f.ph+=.012+f.z*.01;
       if(f.burst){ f.vy+=.08; f.vx*=.98; f.life--; }
-      f.x+=f.vx+Math.sin(f.ph)*(.3+f.z*.6); f.y+=f.vy;
+      f.x+=f.vx+Math.sin(f.ph)*(.3+f.z*.6)+.12; f.y+=f.vy;        // slow breeze to the right
       if(f.burst && f.life<=0){ flakes.splice(i,1); continue; }
       if(!f.burst && f.z>.25){
-        for(const L of ledges){
-          if(f.x<L.x0||f.x>=L.x1) continue;
-          const j=Math.min(L.n-1,Math.floor((f.x-L.x0)/STEP)), s=depthAt(L,j);
-          if(py<s && f.y>=s){
-            if(Math.random()<.5) deposit(L,j,f.r*1.3);
-            break;
-          }
-        }
+        const hit=ledgeUnder(f.x,py,f.y);
+        if(hit && !hit[0].slide && Math.random()<.65) deposit(hit[0],hit[1],f.r*1.5);
       }
       if(!f.burst && f.y>1930){ f.y=-10; f.x=Math.random()*1080; }
       if(f.x<-10) f.x=1090; if(f.x>1090) f.x=-10;
-      cx.globalAlpha=.35+f.z*.6; cx.beginPath(); cx.arc(f.x,f.y,f.r,0,6.283); cx.fillStyle="#fff"; cx.fill();
+      cx.globalAlpha=(.35+f.z*.6)*(1-Math.max(0,f.y)/1920*.35);       // flakes fade a little as they fall
+      cx.beginPath(); cx.arc(f.x,f.y,f.r,0,6.283); cx.fillStyle="#fff"; cx.fill();
     }
-    // snow clumps sliding off and tumbling down
+
+    // lumps sliding off a card fall, then land on the next card down or burst on the ground
     cx.fillStyle="#F4F8FF";
-    for(let i=clumps.length-1;i>=0;i--){
-      const c=clumps[i]; c.vy+=.16; c.vx*=.995; c.x+=c.vx; c.y+=c.vy;
-      if(c.y>1940){ clumps.splice(i,1); continue; }
-      cx.globalAlpha=.95; cx.beginPath(); cx.arc(c.x,c.y,c.r,0,6.283); cx.fill();
+    for(let i=lumps.length-1;i>=0;i--){
+      const c=lumps[i], py=c.y;
+      c.vy+=.2; c.vx*=.992; c.x+=c.vx; c.y+=c.vy;
+      const hit=ledgeUnder(c.x,py,c.y,c.from);
+      if(hit){ deposit(hit[0],hit[1],c.r*.9); burst(c.x,topAt(hit[0],hit[1]),3+c.r|0); lumps.splice(i,1); continue; }
+      if(c.y>=GROUND){ burst(c.x,GROUND,6+c.r*2|0); lumps.splice(i,1); continue; }
+      if(c.x<-20||c.x>1100){ lumps.splice(i,1); continue; }
+      cx.globalAlpha=.96; cx.beginPath(); cx.ellipse(c.x,c.y,c.r*(c.sx||1),c.r,c.rot||0,0,6.283); cx.fill();
+      cx.beginPath(); cx.arc(c.x+c.r*.5,c.y-c.r*.35,c.r*.6,0,6.283); cx.fill();
     }
+    for(let i=powder.length-1;i>=0;i--){
+      const p=powder[i]; p.vy+=p.g; p.vx*=.97; p.x+=p.vx; p.y+=p.vy; p.life--;
+      if(p.life<=0||p.y>1930){ powder.splice(i,1); continue; }
+      cx.globalAlpha=Math.min(1,p.life/40)*.85; cx.beginPath(); cx.arc(p.x,p.y,p.r,0,6.283); cx.fill();
+    }
+
     if(flight){
       const t=(now-flight.t0)/flight.dur;
       if(t>=1){ flight=null; sl.style.opacity=0; }
@@ -830,15 +871,34 @@ const OUTFIT_PICTURES = {
   }
   requestAnimationFrame(tick);
 
-  // tap anywhere for a puff of snow; tapping a card knocks its snow off
-  stageEl.addEventListener("pointerdown",function(ev){
+  // touch: a puff of snow where you tap, a shake for the card you tap,
+  // and dragging a finger through a drift parts it
+  const toStage=ev=>{ const r=stageEl.getBoundingClientRect(), s=r.width/1080; return [(ev.clientX-r.left)/s,(ev.clientY-r.top)/s]; };
+  stageEl.addEventListener("pointerdown",ev=>{
     if(reduce) return;
-    const r=this.getBoundingClientRect(), s=r.width/1080;
-    const x=(ev.clientX-r.left)/s, y=(ev.clientY-r.top)/s;
-    for(let i=0;i<40;i++) flakes.push(flake(x,y,true));
+    const [x,y]=toStage(ev);
+    for(let i=0;i<30;i++) flakes.push(flake(x,y,true));
     const hit=ledges.find(L=>L.el.contains(ev.target));
-    if(hit) hit.shake=150;
+    if(hit) shake(hit,x);
   });
+  let last=null;
+  stageEl.addEventListener("pointermove",ev=>{
+    if(reduce) return;
+    const [x,y]=toStage(ev);
+    const dx=last?x-last[0]:0; last=[x,y];
+    for(const L of ledges){
+      if(L.slide||x<L.x0||x>=L.x1) continue;
+      const j=Math.floor((x-L.x0)/STEP);
+      if(y<topAt(L,j)-14||y>L.surf[j]+10) continue;
+      for(let k=-5;k<=5;k++){
+        const c=j+k; if(c<0||c>=L.n||L.d[c]<.3) continue;
+        const take=L.d[c]*(1-Math.abs(k)/6)*.8;
+        L.d[c]-=take;
+        if(Math.random()<take*.5) powder.push({x:L.x0+c*STEP, y:L.surf[c]-L.d[c]-2, vx:dx*.25+(Math.random()-.5)*2, vy:-1-Math.random()*2, r:.8+Math.random()*1.6, life:50, g:.09});
+      }
+    }
+  });
+  stageEl.addEventListener("pointerleave",()=>{ last=null; });
 }
 </script>
 </body>
